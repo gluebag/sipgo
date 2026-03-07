@@ -1,12 +1,15 @@
 module github.com/gluebag/sipgo
 
-go 1.22.2
+go 1.24.0
+
+toolchain go1.24.2
 
 require (
-	github.com/gobwas/ws v1.4.0
+	github.com/gobwas/ws v1.3.2
 	github.com/google/uuid v1.6.0
 	github.com/icholy/digest v1.1.0
 	github.com/stretchr/testify v1.11.1
+	golang.org/x/sync v0.19.0
 )
 
 require (

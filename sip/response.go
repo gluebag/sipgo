@@ -16,6 +16,9 @@ type Response struct {
 
 	Reason     string // e.g. "200 OK"
 	StatusCode int    // e.g. 200
+
+	// raddr is resolved address from request
+	raddr Addr
 }
 
 // NewResponse creates base structure of response.
@@ -239,18 +242,35 @@ func NewResponseFromRequest(
 	case 100:
 		CopyHeaders("Timestamp", req, res)
 	default:
-		if _, ok := res.To().Params["tag"]; !ok {
-			uuid, _ := uuid.NewRandom()
-			res.to.Params["tag"] = uuid.String()
+		if h := res.To(); h != nil {
+			if !h.Params.Has("tag") {
+				h.Params.Add("tag", uuid.NewString())
+			}
 		}
 	}
 
 	res.SetBody(body)
 	res.SetTransport(req.Transport())
-	res.SetSource(req.Destination())
-	res.SetDestination(req.Source())
+
+	// If raddr is present this is resolved remote addr based on via header, otherwise use connection based source addr
+	if req.raddr.IP != nil {
+		res.SetDestination(req.raddr.String())
+	} else {
+		res.SetDestination(req.Source())
+	}
 
 	return res
+}
+
+// TODO we may want to have resolved IP destination as seperate variable like request
+func (r *Response) remoteAddress() Addr {
+	dst := r.dest
+	host, port, _ := ParseAddr(dst)
+	return Addr{
+		IP:       net.ParseIP(host),
+		Port:     port,
+		Hostname: dst,
+	}
 }
 
 // NewSDPResponseFromRequest is wrapper for 200 response with SDP body

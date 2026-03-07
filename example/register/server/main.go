@@ -40,7 +40,7 @@ func main() {
 
 	ua, err := sipgo.NewUA(
 		sipgo.WithUserAgent("SIPGO"),
-		// sipgo.WithUserAgentIP(*extIP),
+	// sipgo.WithUserAgentIP(*extIP),
 	)
 	if err != nil {
 		log.Error("Fail to setup user agent", "error", err)

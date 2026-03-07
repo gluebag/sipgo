@@ -12,10 +12,8 @@ import (
 var (
 	ErrDialogOutsideDialog   = errors.New("Call/Transaction Outside Dialog")
 	ErrDialogDoesNotExists   = errors.New("Call/Transaction Does Not Exist")
-	ErrDialogInviteNoContact = errors.New("No Contact header")
-	ErrDialogInvalidCseq     = errors.New("Invalid CSEQ number")
-	// ErrDialogCanceled matches invite transaction canceled
-	ErrDialogCanceled = sip.ErrTransactionCanceled
+	ErrDialogInviteNoContact = errors.New("no Contact header")
+	ErrDialogInvalidCseq     = errors.New("invalid CSEQ number")
 )
 
 type ErrDialogResponse struct {
@@ -35,7 +33,8 @@ type Dialog struct {
 	InviteRequest *sip.Request
 
 	// lastCSeqNo is set for every request within dialog except ACK CANCEL
-	lastCSeqNo atomic.Uint32
+	lastCSeqNo   atomic.Uint32
+	remoteCSeqNo atomic.Uint32
 
 	// InviteResponse is last response received or sent. It is not thread safe!
 	// Use it only as read only and do not change values
@@ -58,6 +57,7 @@ func (d *Dialog) Init() {
 	// We may have sequence number initialized
 	if cseq := d.InviteRequest.CSeq(); cseq != nil {
 		d.lastCSeqNo.Store(cseq.SeqNo)
+		d.remoteCSeqNo.Store(cseq.SeqNo)
 	}
 	d.onStatePointer = atomic.Pointer[DialogStateFn]{}
 }
@@ -143,4 +143,24 @@ func (d *Dialog) CSEQ() uint32 {
 
 func (d *Dialog) Context() context.Context {
 	return d.ctx
+}
+
+func (d *Dialog) ReadRequest(req *sip.Request, tx sip.ServerTransaction) error {
+	// UAS role of dialog SHOULD be
+	// prepared to receive and process requests with CSeq values more than
+	// one higher than the previous received request.
+	oldCseq := d.remoteCSeqNo.Load()
+	newSeqNo := req.CSeq().SeqNo
+	if newSeqNo < oldCseq {
+		return ErrDialogInvalidCseq
+	}
+
+	// 	A UAS that receives a second INVITE before it sends the final
+	//    response to a first INVITE with a lower CSeq sequence number on the
+	//    same dialog MUST return a 500 (Server Internal Error) respons
+	if !d.remoteCSeqNo.CompareAndSwap(oldCseq, newSeqNo) {
+		return ErrDialogInvalidCseq
+	}
+
+	return nil
 }

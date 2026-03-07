@@ -92,7 +92,6 @@ func uriStateHost(uri *Uri, s string) (uriFSM, string, error) {
 			return uriStateHostIPV6, s[i:], nil
 		}
 
-		// TODO this part gets repeated on IPV6
 		if c == ':' {
 			uri.Host = s[:i]
 			return uriStatePort, s[i+1:], nil
@@ -172,13 +171,13 @@ func uriStateUriParams(uri *Uri, s string) (uriFSM, string, error) {
 	var n int
 	var err error
 	if len(s) == 0 {
-		uri.UriParams = NewParams()
-		uri.Headers = NewParams()
+		uri.UriParams = nil
+		uri.Headers = nil
 		return nil, s, nil
 	}
 	uri.UriParams = NewParams()
 	// uri.UriParams, n, err = ParseParams(s, 0, ';', '?', true, true)
-	n, err = UnmarshalParams(s, ';', '?', uri.UriParams)
+	n, err = UnmarshalHeaderParams(s, ';', '?', &uri.UriParams)
 	if err != nil {
 		return nil, s, err
 	}
@@ -197,7 +196,7 @@ func uriStateUriParams(uri *Uri, s string) (uriFSM, string, error) {
 func uriStateHeaders(uri *Uri, s string) (uriFSM, string, error) {
 	var err error
 	// uri.Headers, _, err = ParseParams(s, 0, '&', 0, true, false)
-	uri.Headers = NewParams()
-	_, err = UnmarshalParams(s, '&', 0, uri.Headers)
+	uri.Headers = nil
+	_, err = UnmarshalHeaderParams(s, '&', 0, &uri.Headers)
 	return nil, s, err
 }

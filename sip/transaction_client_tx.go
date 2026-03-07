@@ -3,7 +3,6 @@ package sip
 import (
 	"fmt"
 	"log/slog"
-	"sync"
 	"time"
 )
 
@@ -18,7 +17,6 @@ type ClientTx struct {
 	timer_m      *time.Timer
 
 	onRetransmission FnTxResponse
-	closeOnce        sync.Once
 }
 
 func NewClientTx(key string, origin *Request, conn Connection, logger *slog.Logger) *ClientTx {
@@ -31,7 +29,7 @@ func NewClientTx(key string, origin *Request, conn Connection, logger *slog.Logg
 	tx.done = make(chan struct{})
 	tx.log = logger
 
-	tx.origin = origin
+	tx.origin = origin // TODO:Due to subsequent request like ack we need to use clone to avoid races
 	return tx
 }
 
@@ -186,12 +184,12 @@ func (tx *ClientTx) ack() {
 	ack := newAckRequestNon2xx(tx.origin, resp, nil)
 	tx.fsmAck = ack // NOTE: this could be incorect property to use but it helps preventing loops in some cases
 
-	// https://github.com/gluebag/sipgo/issues/168
+	// https://github.com/emiago/sipgo/issues/168
 	// Destination can be FQDN and we do not want to resolve this.
 	// Per https://datatracker.ietf.org/doc/html/rfc3261#section-17.1.1.2
 	// The ACK MUST be sent to the same address, port, and transport to which the original request was sent
 	// This is only needed for UDP
-	ack.SetDestination(tx.origin.Destination())
+	ack.raddr = tx.origin.raddr
 
 	err := tx.conn.WriteMsg(ack)
 	if err != nil {
