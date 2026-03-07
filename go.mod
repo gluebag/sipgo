@@ -1,6 +1,6 @@
 module github.com/gluebag/sipgo
 
-go 1.22
+go 1.22.1
 
 require (
 	github.com/gobwas/ws v1.4.0

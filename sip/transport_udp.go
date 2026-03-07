@@ -185,9 +185,13 @@ func (t *transportUDP) readListenerConnection(conn *UDPConnection, laddr string,
 	var lastRaddr string
 	// NOTE: consider to refactor, but for cleanup
 	// We are reusing UDP listener as dial connection
-	acceptedAddr := make([]string, 0, 1000)
+	acceptedAddr := make(map[string]struct{})
 	defer func() {
-		t.pool.DeleteMultiple(acceptedAddr)
+		addrs := make([]string, 0, len(acceptedAddr))
+		for addr := range acceptedAddr {
+			addrs = append(addrs, addr)
+		}
+		t.pool.DeleteMultiple(addrs)
 	}()
 
 	for {
@@ -210,7 +214,7 @@ func (t *transportUDP) readListenerConnection(conn *UDPConnection, laddr string,
 			// In most cases we are in single connection mode so no need to keep adding in pool
 			// In case of server and multiple UDP listeners, this makes sure right one is used
 			t.pool.Add(rastr, conn)
-			acceptedAddr = append(acceptedAddr, rastr)
+			acceptedAddr[rastr] = struct{}{}
 		}
 
 		t.parseAndHandle(data, rastr, handler)
@@ -280,6 +284,16 @@ func (t *transportUDP) parseAndHandle(data []byte, src string, handler MessageHa
 			t.log.Debug("Keep alive CRLF received")
 			return
 		}
+	}
+
+	// Drop non-SIP packets (RTP, STUN, DTLS, etc.) that arrive on the SIP port.
+	// SIP messages always begin with an uppercase ASCII letter: request methods
+	// (INVITE, ACK, BYE, ...) or response status lines (SIP/2.0 ...).
+	// RTP v2 starts with 0x80+, STUN with 0x00/0x01, DTLS with 0x14-0x19.
+	if len(data) > 0 && (data[0] < 'A' || data[0] > 'Z') {
+		// Log with preview if longer than 100 bytes
+		t.log.Debug("Non-SIP packet received", "src", src, "length", len(data), "preview", string(data[:100]))
+		return
 	}
 
 	msg, err := t.parser.ParseSIP(data) //Very expensive operation
